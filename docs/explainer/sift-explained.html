@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Sift: Log Search with Finite Automata (Project Explanation)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root {
+    --paper: #fbfaf5; --band: #e5efe1; --ink: #1d2321; --muted: #5f6964; --rule: #d9d4c5;
+    --green: #1f6f4a; --red: #c8332b; --hi: #ffe45c;
+    --mono: 'JetBrains Mono', Consolas, monospace;
+    --sans: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: var(--sans); color: var(--ink); font-size: 10.2pt; line-height: 1.5; }
+  h1, h2, h3 { line-height: 1.15; letter-spacing: -0.015em; }
+  h2 { font-size: 17pt; margin: 0 0 8px; padding-bottom: 5px; border-bottom: 2px solid var(--ink); display: flex; gap: 10px; align-items: baseline; }
+  h2 .n { font-family: var(--mono); font-size: 10pt; color: var(--green); }
+  h3 { font-size: 12pt; margin: 16px 0 5px; }
+  p { margin: 5px 0 8px; }
+  ul, ol { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  code, .mono { font-family: var(--mono); font-size: 0.86em; }
+  code { background: #f1efe6; border: 1px solid #e3dfd2; border-radius: 3px; padding: 0 3px; }
+  pre { font-family: var(--mono); font-size: 8.4pt; line-height: 1.45; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 6px; padding: 8px 10px; margin: 6px 0 10px; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; font-size: 9.2pt; break-inside: auto; }
+  th, td { text-align: left; padding: 4px 7px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; border-bottom: 1.5px solid var(--ink); }
+  tr { break-inside: avoid; }
+  tbody tr:nth-child(6n+1), tbody tr:nth-child(6n+2), tbody tr:nth-child(6n+3) { background: #f2f7ef; }
+  .section { break-before: page; }
+  h2, h3 { break-after: avoid; page-break-after: avoid; }
+  .keep { break-inside: avoid; }
+  .avoid { break-inside: avoid; }
+  .callout { border: 1.5px solid var(--green); background: #f0f7ef; border-radius: 8px; padding: 8px 12px; margin: 8px 0 10px; break-inside: avoid; }
+  .callout.red { border-color: var(--red); background: #fcf0ee; }
+  .callout b:first-child { display: block; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
+  mark { background: var(--hi); padding: 0 2px; border-radius: 2px; }
+  figure { margin: 8px 0 12px; break-inside: avoid; }
+  figure img { width: 74%; margin: 0 auto; border: 1px solid var(--rule); border-radius: 6px; display: block; }
+  figcaption { font-size: 8.6pt; color: var(--muted); margin: 4px auto 0; width: 74%; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* cover */
+  .cover { height: 263mm; display: flex; flex-direction: column; position: relative; padding-left: 14mm; }
+  .cover::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 9mm;
+    background: radial-gradient(circle at 4.5mm 5mm, #fff 1.6mm, var(--band) 1.9mm) 0 0 / 9mm 10mm repeat-y; border-right: 1px dashed var(--rule); }
+  .bands { position: absolute; left: 14mm; right: 0; top: 0; bottom: 0; z-index: -1;
+    background: repeating-linear-gradient(180deg, var(--band) 0 13mm, transparent 13mm 26mm); opacity: 0.55; }
+  .wordmark { font-weight: 800; font-size: 68pt; letter-spacing: -0.05em; line-height: 0.9; margin: 34mm 0 4mm; }
+  .wordmark span { color: var(--green); }
+  .cover .sub { font-size: 19pt; font-weight: 600; max-width: 150mm; line-height: 1.2; margin: 0 0 6mm; }
+  .cover .sub mark { padding: 0 4px; }
+  .cover .lede { font-size: 11pt; max-width: 145mm; color: #2d3431; }
+  .meta { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 2px solid var(--ink); background: rgba(251,250,245,.9); }
+  .meta div { padding: 8px 10px 0 0; }
+  .meta .k { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .meta .v { font-family: var(--mono); font-size: 10pt; font-weight: 600; }
+  .toc { margin: 8mm 0 0; padding: 0; list-style: none; columns: 2; column-gap: 12mm; max-width: 160mm; }
+  .toc li { font-size: 10.5pt; padding: 2px 0; border-bottom: 1px dotted var(--rule); break-inside: avoid; }
+  .toc li span { font-family: var(--mono); color: var(--green); font-size: 9pt; margin-right: 8px; }
+
+  .logline { font-family: var(--mono); font-size: 8.2pt; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; white-space: pre; overflow: hidden; }
+  .logline .lbl { color: var(--muted); }
+  .qa dt { font-weight: 700; margin-top: 7px; }
+  .qa dd { margin: 1px 0 0 0; padding-left: 10px; border-left: 3px solid var(--hi); }
+</style>
+</head>
+<body>
+
+<!-- ───────────────────────── COVER ───────────────────────── -->
+<section class="cover">
+  <div class="bands"></div>
+  <div class="wordmark">sift<span>/</span></div>
+  <p class="sub">Log search with finite automata: <mark>regular expressions in real life</mark></p>
+  <p class="lede">A web application that searches, monitors and cleans server logs the way engineers do during outages and attacks. Every match comes from a regular-expression engine built from first principles: a recursive-descent parser, Thompson's ε-NFA construction, and a lazily built DFA. JavaScript's built-in RegExp is never used to search.</p>
+  <ol class="toc">
+    <li><span>01</span>What Sift is</li>
+    <li><span>02</span>The real-life problem</li>
+    <li><span>03</span>The five tabs</li>
+    <li><span>04</span>How it works inside</li>
+    <li><span>05</span>Why we built it this way</li>
+    <li><span>06</span>Why TypeScript</li>
+    <li><span>07</span>How we know it is correct</li>
+    <li><span>08</span>Kleene* vs Sift</li>
+    <li><span>09</span>Viva questions</li>
+  </ol>
+  <div class="meta">
+    <div><div class="k">Course</div><div class="v">Theory of Computation</div></div>
+    <div><div class="k">Stack</div><div class="v">React · TypeScript · Vite</div></div>
+    <div><div class="k">Tests</div><div class="v">36 passing</div></div>
+  </div>
+</section>
+
+<!-- ───────────────────────── 1 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">01</span>What Sift is</h2>
+  <p>Sift is a <b>log analyzer</b>: a small version of <code>grep</code> and of tools such as Splunk, Elasticsearch and Grafana Loki, with a regular-expression engine written from scratch. You load a server log (or use the built-in sample), type a pattern, and Sift:</p>
+  <ul>
+    <li>finds every matching line and highlights the matched text,</li>
+    <li>shows <b>when</b> those lines happened (a matches-per-minute timeline) and <b>which values repeat</b> most,</li>
+    <li>checks <b>many security rules at once</b> in a single pass, like an intrusion-detection system,</li>
+    <li><b>redacts</b> personal data (e-mails, card numbers) and exports a cleaned log,</li>
+    <li>shows the <b>automaton</b> doing the matching: the ε-NFA, the character classes and the minimal DFA,</li>
+    <li>races its automaton against JavaScript's backtracking RegExp to demonstrate <b>ReDoS</b>.</li>
+  </ul>
+  <p>Everything runs in the browser. No log is uploaded anywhere.</p>
+  <figure>
+    <img src="search.png" alt="Sift search tab" />
+    <figcaption>Figure 1. The Search tab with the “Failed logins” preset: 311 matching lines out of 3,404, scanned in a few milliseconds with 39 DFA states and 17 character classes. The timeline shows the brute-force attack at 14:10–14:14.</figcaption>
+  </figure>
+
+  <h2 style="margin-top:14px"><span class="n">02</span>The real-life problem</h2>
+  <h3>What a log is</h3>
+  <p>Every time someone uses a website, the server writes one line describing the request:</p>
+<div class="logline">198.51.100.23 - - [17/Dec/2026:14:10:02 +0530] "POST /login HTTP/1.1" 401 182 "-" "python-requests/2.31.0" 41ms
+<span class="lbl">   who                 when                    what was asked         result size     what software        time</span></div>
+  <p>A small shop writes thousands of these lines an hour, and a large company writes billions a day.</p>
+</section>
+
+<section>
+  <h3>Why regular expressions</h3>
+  <p>When something goes wrong, engineers must find the few relevant lines among millions. Each question becomes a pattern:</p>
+  <table>
+    <thead><tr><th>Question</th><th>Pattern</th></tr></thead>
+    <tbody>
+      <tr><td>Who is failing to log in?</td><td><code>"POST /login[^"]*" 401</code></td></tr>
+      <tr><td>Are there server errors?</td><td><code>" 5[0-9][0-9] </code></td></tr>
+      <tr><td>Which requests took longer than a second?</td><td><code> [0-9]{4,}ms$</code></td></tr>
+      <tr><td>Is anyone attacking the database?</td><td><code>union(%20|\+| )+select</code> …</td></tr>
+      <tr><td>Are customer e-mails leaking into logs?</td><td><code>[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]+</code></td></tr>
+    </tbody>
+  </table>
+  <p>Three kinds of people do this every day:</p>
+  <ul>
+    <li><b>On-call engineers (SRE):</b> “The site is slow. When did it start and what is failing?”</li>
+    <li><b>Security analysts (SOC):</b> “Is someone attacking us? Did they get in?”</li>
+    <li><b>Compliance and privacy teams:</b> “Are we storing e-mails or card numbers in logs?” This is not allowed under India's DPDP Act 2023, the EU's GDPR, or the PCI DSS card-industry rules.</li>
+  </ul>
+
+  <h3>The incident hidden in the sample log</h3>
+  <p>The sample is a generated one-hour log for a fictional online shop (a fixed random seed makes it identical on every load). Hidden among about 3,400 normal requests:</p>
+  <table>
+    <thead><tr><th style="width:17%">Time</th><th>What happened</th><th style="width:30%">Real-world meaning</th></tr></thead>
+    <tbody>
+      <tr><td>14:10–14:14</td><td>300 failed logins from <code>198.51.100.23</code>, then <b>one success</b>; the attacker then opens <code>/account/orders</code> and changes the delivery address</td><td><b>Brute-force attack</b> that succeeded: an account takeover</td></tr>
+      <tr><td>14:22–14:25</td><td>URLs containing <code>UNION SELECT</code>, <code>' OR 1=1</code>, user agent <code>sqlmap</code></td><td><b>SQL injection</b> attempts</td></tr>
+      <tr><td>14:27</td><td><code>../../etc/passwd</code>, <code>/.env</code>, <code>/.git/config</code>, user agent <code>Nikto</code></td><td><b>Path-traversal</b> scan for server files</td></tr>
+      <tr><td>14:31–14:36</td><td><code>/checkout</code> returns 502/504; requests take 5–9 seconds; app log shows <code>PaymentGatewayTimeout</code></td><td><b>Payment gateway outage</b>: customers could not pay</td></tr>
+      <tr><td>All hour</td><td><code>?email=riya.k@example.com</code> in URLs; card numbers in debug lines</td><td><b>Personal-data leak</b> into logs</td></tr>
+    </tbody>
+  </table>
+  <p class="mono" style="font-size:8.4pt;color:var(--muted)">IP addresses come from the reserved documentation ranges (RFC 5737); card numbers are public test numbers; names are invented.</p>
+  <div class="callout"><b>Why this matters for the project</b>The project is not “a regex demo”. It is a tool for solving a realistic incident, and every feature answers one of the questions above.</div>
+</section>
+
+<!-- ───────────────────────── 3 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">03</span>The five tabs</h2>
+
+  <h3>Tab 1: Search (the grep part)</h3>
+  <ul>
+    <li>Type a pattern; every matching line appears with the match <mark>highlighted</mark>.</li>
+    <li><b>Ignore case</b> works like <code>grep -i</code>; <b>Invert</b> works like <code>grep -v</code> (shows lines that do not match).</li>
+    <li><b>Preset chips</b> (“Failed logins”, “SQL injection”, “E-mails in URLs”…) fill in a pattern and explain in one sentence who would run it in real life and why.</li>
+    <li><b>Stats bar:</b> matching lines, lines scanned, scan time, <i>DFA states built</i> and <i>character classes</i>. The last two show the theory at work.</li>
+    <li><b>Timeline:</b> matching lines per minute. With “Failed logins” there are four tall bars at 14:10–14:14: the attack.</li>
+    <li><b>Top matches:</b> the most common matched values. Search for IP addresses and the attacker's IP stands out.</li>
+    <li><b>Download lines</b> saves the matching lines. <b>Download redacted log</b> saves the whole log with every match replaced by <code>█</code>, which is how companies clean personal data out of logs.</li>
+  </ul>
+
+  <h3>Tab 2: Alerts (intrusion detection)</h3>
+  <ul>
+    <li>Six editable rules: brute force, SQL injection, path traversal, attack tools, server errors and personal data.</li>
+    <li>All rules are combined into <b>one automaton</b> and the log is read <b>once</b>. Each flagged line gets coloured tags naming the rules that fired.</li>
+    <li>A live comparison: <b>one combined pass (about 108 ms) vs six separate passes (about 264 ms)</b>. Real systems such as Snort and Suricata do this with thousands of rules.</li>
+    <li>Rules can be added, edited, switched off or deleted. A broken pattern shows its error on that rule only; the others keep working.</li>
+  </ul>
+  <figure>
+    <img src="alerts.png" alt="Sift alerts tab" />
+    <figcaption>Figure 2. The Alerts tab: six rules compiled into one automaton, alert counts per rule, and the one-pass vs six-pass timing.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h3>Tab 3: Automaton (the theory, made visible)</h3>
+  <p>For the current search pattern it shows the pipeline with real numbers. For <code>"POST /login[^"]*" 401</code>: <b>39 NFA states → 17 character classes → 20 DFA states → 18 live states after minimisation</b>. Below that are the Thompson ε-NFA diagram (ε-edges dashed), the minimal DFA diagram (states A, B, C…), the character-class table and the minimal DFA's transition table. A toggle switches between the pattern alone and the search automaton <code>Σ*(…)</code> that actually scans lines. Every diagram can be downloaded as SVG for a report.</p>
+  <figure>
+    <img src="automaton.png" alt="Sift automaton tab" />
+    <figcaption>Figure 3. The Automaton tab: Thompson ε-NFA, the minimal DFA (A → R, with a <code>[^"]</code> self-loop on M), the character classes and the transition table.</figcaption>
+  </figure>
+
+  <h3>Tab 4: ReDoS race</h3>
+  <p>Choose an attack pattern: <code>(a+)+$</code>, an e-mail validator <code>^([a-z0-9]+\.?)+@</code>, or the trailing-whitespace pattern <code>\s+$</code> behind the 2016 Stack Overflow outage. Press <b>Run the race</b>: JavaScript's RegExp and Sift's automaton run on longer and longer attack inputs, and a chart plots both. Backtracking time explodes until it is stopped at 3 seconds; Sift's line stays flat.</p>
+  <table class="avoid">
+    <thead><tr><th>Pattern</th><th>Input</th><th>JavaScript RegExp (measured in Node/V8)</th></tr></thead>
+    <tbody>
+      <tr><td><code>(a+)+$</code></td><td>24 × a, then !</td><td>373 ms</td></tr>
+      <tr><td><code>(a+)+$</code></td><td>26 × a, then !</td><td>1,510 ms (×4 for 2 more characters)</td></tr>
+      <tr><td><code>^([a-z0-9]+\.?)+@</code></td><td>26 × a, then !</td><td>953 ms</td></tr>
+      <tr><td><code>\s+$</code></td><td>40,000 spaces, then x</td><td>1,354 ms (quadratic)</td></tr>
+    </tbody>
+  </table>
+  <p>Sift answers each of these in milliseconds, because an automaton reads every character exactly once.</p>
+
+  <p><b>Tab 5: How it works.</b> Who uses this in real life, the pipeline, and a table mapping each TOC concept to where Sift uses it.</p>
+</section>
+
+<!-- ───────────────────────── 4 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">04</span>How it works inside, step by step</h2>
+  <p>Running example: searching <code>"POST /login[^"]*" 401</code> in a log line.</p>
+<pre>pattern ──parse──▶ syntax tree ──Thompson──▶ ε-NFA (+ Σ* loop) ──classes──▶ lazy DFA ──▶ scan each line
+                                                                          builds states on demand</pre>
+
+  <h3>Step 1: Parse (<code>parser.ts</code>)</h3>
+  <p>A <b>recursive-descent parser</b> with one function per precedence level, loosest first:</p>
+<pre>alt    := cat ( '|' cat )*                     ← union binds loosest
+cat    := repeat*                              ← concatenation
+repeat := atom ( * | + | ? | {m,n} )*          ← closure binds tightest
+atom   := char | . | ^ | $ | [class] | \escape | ( alt )</pre>
+  <p>The result is a tree of <code>cat</code>, <code>alt</code>, <code>star</code>, <code>plus</code>, <code>opt</code>, <code>repeat</code> and <code>set</code> nodes. Every leaf is a <b>set of characters</b>: <code>a</code> is {a}, <code>[0-9]</code> is {0…9}, <code>.</code> is every character except newline.</p>
+  <p>Errors carry the exact character position, and the UI draws a red caret under it. The parser also <b>rejects non-regular features</b> with an explanation: backreferences such as <code>\1</code>, look-around such as <code>(?=…)</code>, and word boundaries <code>\b</code>. No finite automaton can match them, so the tool says so.</p>
+
+  <h3>Step 2: Character sets and anchors (<code>charset.ts</code>)</h3>
+  <p>Sets are sorted ranges of character codes, e.g. <code>[a-z0-9]</code> = <code>[[48,57],[97,122]]</code>; union, intersection and complement are range operations.</p>
+  <div class="callout"><b>Anchors become symbols</b>A plain automaton has no notion of “at the start of the line”. So every line is fed as <code>BOL c₁ c₂ … cₙ EOL</code>, where BOL and EOL are two unused (private-use) Unicode characters. Then <code>^</code> simply means “read BOL” and <code>$</code> means “read EOL”: ordinary one-symbol transitions, with no special code anywhere in the matcher.</div>
+  <p><b>Ignore case</b> adds the other-case letter to every set. A subtle bug the tests caught: with ignore case, <code>[^a]</code> must exclude <b>both</b> <code>a</code> and <code>A</code>, so letters are folded <i>before</i> the complement is taken, not after.</p>
+
+  <h3>Step 3: Thompson's construction (<code>nfa.ts</code>)</h3>
+  <p>Each tree node becomes a small NFA fragment with one entry and one exit, glued with ε-edges:</p>
+<pre>set S  :  s ──S──▶ f
+R S    :  R.exit ──ε──▶ S.entry
+R | S  :  s ─ε▶ R.entry, S.entry ;   R.exit, S.exit ─ε▶ f
+R*     :  s ─ε▶ R.entry, f ;          R.exit ─ε▶ R.entry, f
+R+     :  like R* without the skip s ─ε▶ f
+R?     :  like R* without the loop back
+R{2,4} :  expanded to  R R (R (R)?)?</pre>
+  <ul>
+    <li>Every state has at most one character edge plus any number of ε-edges, stored in simple arrays.</li>
+    <li><b>The Σ* search loop:</b> grep asks “does the pattern occur <i>anywhere</i> in the line?”. The start state gets a self-loop on every symbol, so the machine is really <code>Σ*R</code> and a match may begin at any position.</li>
+    <li><b>Tagged accepting states:</b> when several patterns are compiled together (Alerts), each pattern's accepting state remembers its pattern number.</li>
+    <li><b>Limits:</b> counts in <code>{m,n}</code> are capped at 100 and the NFA at 50,000 states, so <code>(a{100}){100}</code> fails with a clear message instead of freezing the tab.</li>
+  </ul>
+</section>
+
+<section>
+  <h3>Step 4: Alphabet compression (<code>dfa.ts</code>, <code>computeClasses</code>)</h3>
+  <p>A DFA table has one column per input symbol, and UTF-16 has <b>65,536</b> symbols. But <code>"POST /login[^"]*" 401</code> only ever needs to know: is this <code>"</code>? <code>P</code>? <code>O</code>? … or <i>anything else</i>?</p>
+  <ol>
+    <li>Collect every range boundary from every character set in the NFA.</li>
+    <li>Cut 0–65535 at those points into intervals.</li>
+    <li>Merge intervals that belong to exactly the same sets. Each group is a <b>class</b>.</li>
+  </ol>
+  <p>The login pattern needs <b>17 classes</b>: 17 table columns instead of 65,536. A 65,536-entry lookup table maps any character to its class in one step. Google's RE2 and Rust's regex crate use the same idea (“byte classes”).</p>
+
+  <h3>Step 5: Lazy subset construction (<code>LazyDFA</code>)</h3>
+  <p>The textbook subset construction builds <b>every</b> reachable DFA state up front, which can be exponential: <code>(a|b)*a(a|b){12}</code> needs 2<sup>13</sup> = 8,192 states. Sift's DFA is <b>lazy</b>: a state (a set of NFA states) is created only the first time the input reaches it.</p>
+<pre>step(state, class):
+    if the transition is cached  →  return it                (one array lookup)
+    else compute ε-closure(move(T, class)), cache it, return it</pre>
+  <ul>
+    <li>Transitions live in a flat <code>Int32Array</code>, so a warm scan costs <b>one table lookup per character</b>.</li>
+    <li>On a line that matches the exponential pattern above, the test shows <b>fewer than 200 states</b> are built, not 8,192.</li>
+    <li>If the cache passes <b>10,000 states</b> it is flushed and rebuilt, so memory stays bounded whatever the pattern (RE2 does the same).</li>
+  </ul>
+
+  <h3>Step 6: Searching a line (<code>matcher.ts</code>)</h3>
+  <table>
+    <thead><tr><th style="width:18%">Function</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>test(line)</code></td><td>Feed BOL, each character, EOL into the search DFA. Return true the moment an accepting state is reached. Reads each character once, never goes back: <b>linear time</b>.</td></tr>
+      <tr><td><code>spans(line)</code></td><td>For highlighting. Using the <i>anchored</i> DFA (no Σ* loop), from each start position run as far as possible and remember the <b>last accepting position</b>. This gives <b>leftmost-longest</b> matches (the POSIX / egrep rule), stopping early at the dead state ∅.</td></tr>
+      <tr><td><code>tagsOf(line)</code></td><td>Which rules fire: collect the tags of every accepting state passed, in one pass.</td></tr>
+      <tr><td><code>redact(line)</code></td><td>Replace every span with <code>█</code> characters of the same length.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Step 7: Minimisation, for display (<code>automaton.ts</code>)</h3>
+  <p>For the Automaton tab the DFA is explored fully (up to a size limit) and minimised with <b>Moore's partition refinement</b>: Π<sub>0</sub> separates accepting from non-accepting states; each round splits groups whose transitions lead to different groups; it stops when nothing changes. The dead (trap) state is moved last, so live states are lettered A, B, C… without gaps.</p>
+
+  <h3>Step 8: Drawing (<code>viz/dot.ts</code>, <code>Graph.tsx</code>)</h3>
+  <p>The NFA and DFA are converted to Graphviz DOT text and drawn by <b>Graphviz compiled to WebAssembly</b>. It is loaded only when the Automaton tab is opened (about 490 KB), so the first page load stays small.</p>
+</section>
+
+<!-- ───────────────────────── 5 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">05</span>Why we built it this way, and not another way</h2>
+
+  <h3>Why a log analyzer?</h3>
+  <ul>
+    <li>It is how regular expressions are actually used in industry, every day, by real job roles.</li>
+    <li>It uses <b>every</b> part of the theory (NFA, DFA, closure under union, minimisation) for a reason, not for show.</li>
+    <li>It has a story, the incident, so the demo is an investigation rather than “type a regex, see a graph”.</li>
+  </ul>
+
+  <h3>Why our own engine instead of JavaScript's RegExp?</h3>
+  <ol>
+    <li><b>The assignment is about the theory.</b> If RegExp did the matching, the TOC part would be invisible.</li>
+    <li><b>RegExp backtracks.</b> JavaScript, Python and Java can take exponential time on some patterns. This has caused real outages: Stack Overflow was down for 34 minutes in July 2016 and Cloudflare went down worldwide in July 2019, both from backtracking regexes. Automaton matching cannot fail that way, and the ReDoS tab proves it live.</li>
+    <li><b>Features RegExp cannot give:</b> one pass for many rules with tags saying which rule matched, a count of DFA states, and the machine itself to draw.</li>
+  </ol>
+  <p>RegExp appears in exactly two places, both deliberate: as the <b>opponent</b> in the ReDoS race, and as an <b>independent judge</b> in the tests.</p>
+
+  <h3>Why a lazy DFA instead of the textbook eager DFA?</h3>
+  <table class="avoid">
+    <thead><tr><th>Approach</th><th>Speed per character</th><th>Memory</th><th>Problem</th></tr></thead>
+    <tbody>
+      <tr><td>Eager DFA (textbook)</td><td>1 lookup</td><td>up to 2<sup>n</sup> states</td><td>Can freeze the browser</td></tr>
+      <tr><td>NFA simulation</td><td>a set of states per character</td><td>small</td><td>Slower on long logs</td></tr>
+      <tr><td><b>Lazy DFA (Sift)</b></td><td><b>1 lookup once warm</b></td><td><b>only states the text reaches; capped</b></td><td>None in practice; used by RE2, Rust regex, ripgrep</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Why character classes?</h3>
+  <p>Without them each DFA state needs 65,536 entries; with them, 10 to 30. It is the difference between practical and impractical.</p>
+
+  <h3>Why anchors as sentinel symbols?</h3>
+  <p>The alternative is special-case code for “at line start” and “at line end” inside the matcher: messy and easy to get wrong. Sentinels keep <b>everything a plain DFA</b> and make <code>^</code> and <code>$</code> visible as ordinary edges in the diagram.</p>
+
+  <h3>Why one combined automaton for the alerts?</h3>
+  <p>Regular languages are <b>closed under union</b>: <code>R₁ | R₂ | … | Rₙ</code> is still regular, so it is still <b>one</b> DFA. With tags on accepting states, one pass answers every rule. N separate automata would read the log N times. The tab measures the difference.</p>
+
+  <h3>Why leftmost-longest highlighting?</h3>
+  <p>It is the POSIX / <code>grep -E</code> standard and falls naturally out of a DFA: keep going while alive, remember the last accept. Backtracking engines use leftmost-<i>first</i>, which depends on the order of alternatives and has no clean automaton meaning.</p>
+</section>
+
+<section>
+  <h3>Why frontend-only, with no backend?</h3>
+  <ul>
+    <li>Logs are often <b>sensitive</b>. Processing them in the browser means nothing is uploaded: a real privacy argument, not only convenience.</li>
+    <li>The engine scans about 3,400 lines in milliseconds, so a server would add nothing.</li>
+    <li>It can be hosted free on GitHub Pages and cannot go down.</li>
+  </ul>
+
+  <h3>Why generated sample logs?</h3>
+  <p>Real logs contain real people's data. Generated logs with a fixed seed are identical every time, safe to publish, and designed so every feature has something to find.</p>
+
+  <h3>Why run the ReDoS race in a Web Worker?</h3>
+  <p>A catastrophic RegExp freezes whatever thread runs it. In a worker it can be <b>terminated</b> after 3 seconds and the page stays responsive. Without that, the demo would hang the presenter's own tab.</p>
+
+  <h3>Why separate the engine from the UI?</h3>
+  <ul>
+    <li><code>src/engine</code> has no React and no DOM, so it is tested in Node in about 3 seconds.</li>
+    <li>In a viva you can open <code>nfa.ts</code> and it reads like the textbook construction.</li>
+    <li>Timed scans live in <code>lib/scan.ts</code>, outside the React components; the UI only displays results.</li>
+  </ul>
+<pre>src/
+  engine/          pure TypeScript, no RegExp
+    charset.ts     sets as ranges; BOL / EOL sentinels
+    parser.ts      recursive descent → syntax tree
+    nfa.ts         Thompson ε-NFA, Σ* loop, tagged accepts
+    dfa.ts         character classes + LazyDFA
+    matcher.ts     compile, test, tagsOf, spans, redact
+    automaton.ts   full exploration + Moore minimisation (display)
+  lib/             timed scans, timeline bucketing, downloads
+  data/            seeded sample-log generator, presets, rules
+  viz/             DOT text + Graphviz (WebAssembly)
+  tabs/            one React component per tab
+  redos.worker.ts  built-in RegExp, for the ReDoS race only</pre>
+
+  <h3>Why the “greenbar paper” design?</h3>
+  <p>Before screens, system administrators read logs on continuous-feed printer paper with pale green bands, and marked them with a highlighter and a red pen. Sift's log view has green bands every three lines, tractor-feed holes down the margin, yellow highlighter marks and red-pen errors: an original look tied to the subject. Chart and rule colours come from a palette checked with a script for colour-blind separation, and every rule also shows its name, so no meaning depends on colour alone.</p>
+</section>
+
+<!-- ───────────────────────── 6 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">06</span>Why TypeScript</h2>
+  <p>The engine is mostly <b>data structures that are easy to mix up</b>. TypeScript catches those mistakes before the code runs.</p>
+
+  <h3>1. The syntax tree is a discriminated union</h3>
+<pre>type Node =
+  | { kind: 'empty' }
+  | { kind: 'set'; set: CharSet }
+  | { kind: 'cat' | 'alt'; parts: Node[] }
+  | { kind: 'star' | 'plus' | 'opt'; child: Node }
+  | { kind: 'repeat'; child: Node; min: number; max: number | null }</pre>
+  <p>Inside Thompson's <code>switch (n.kind)</code>, TypeScript knows <code>'repeat'</code> has <code>min</code> and <code>max</code>, and <code>'cat'</code> has <code>parts</code>. Add a new operator and forget to handle it, and it is a <b>compile error</b> instead of a wrong automaton at runtime.</p>
+
+  <h3>2. Many numbers that mean different things</h3>
+  <p>NFA state ids, DFA state ids, class indices, character codes and pattern tags are all numbers. Named interfaces (<code>NFA</code>, <code>DState</code>, <code>Classes</code>, <code>Span</code>) and typed signatures make it hard to pass a character code where a class index is expected. <code>step(s, cls[c])</code> reads correctly because the types make each role clear.</p>
+
+  <h3>3. <code>max: number | null</code></h3>
+  <p>In <code>{m,}</code> the maximum is unbounded. Having <code>null</code> in the type forces every use to handle that case, so it can never be silently treated as 0.</p>
+
+  <h3>4. Typed arrays for speed</h3>
+  <p><code>Int32Array</code> holds the transition cache and <code>Uint16Array</code> the class lookup: compact memory and fast lookups, used consistently thanks to the types.</p>
+
+  <h3>5. Typed errors</h3>
+  <p><code>RegexError</code> carries <code>pos</code>; <code>PatternError</code> adds <code>index</code> (which rule failed). The UI can draw the caret and mark the exact broken rule because the error's shape is guaranteed.</p>
+
+  <h3>6. Safe refactoring</h3>
+  <p>When the alert scanning moved from the components into <code>lib/scan.ts</code>, TypeScript flagged every place that needed updating. In plain JavaScript a missed spot would show up only as a blank panel.</p>
+
+  <h3>7. Tests share the same types</h3>
+  <p>Vitest runs the TypeScript directly, so the 36 tests check exactly the code that ships.</p>
+  <div class="callout"><b>The trade-off</b>The cost is a build step (handled by Vite) and some annotations. For about 1,500 lines of algorithm code, that is a small price.</div>
+
+  <h2 style="break-before: page"><span class="n">07</span>How we know it is correct</h2>
+  <table>
+    <thead><tr><th>Test</th><th>What it proves</th></tr></thead>
+    <tbody>
+      <tr><td><b>600 random patterns × 40 random lines = 24,000 checks</b> against RegExp</td><td>Our yes/no answer matches an independent engine</td></tr>
+      <tr><td>Ignore-case oracle, 200 patterns</td><td>Case folding is right (this caught the <code>[^a]</code> bug)</td></tr>
+      <tr><td><b>300 patterns × 20 lines</b>: highlights vs a brute-force reference</td><td>Spans really are leftmost-longest</td></tr>
+      <tr><td>Every preset on the sample logs, against RegExp</td><td>Works on realistic data, not just toy strings</td></tr>
+      <tr><td>Combined alert DFA = one DFA per rule, on every line</td><td>The union-with-tags idea is correct</td></tr>
+      <tr><td>Exactly 300 failed logins + 1 success from the attacker</td><td>The incident story in the data is right</td></tr>
+      <tr><td>12 malformed / non-regular patterns fail at the exact character</td><td>Error messages point to the right place</td></tr>
+      <tr><td><code>(a+)+$</code> on 50,000 characters in under 0.5 s</td><td>Linear time, no ReDoS</td></tr>
+      <tr><td>Exponential-DFA pattern builds fewer than 200 states</td><td>The lazy DFA really is lazy</td></tr>
+      <tr><td><code>(a|b)*abb</code> minimises to 4 states</td><td>Minimisation gives the textbook answer</td></tr>
+    </tbody>
+  </table>
+  <p>Random tests use a seeded generator, so any failure can be reproduced exactly.</p>
+</section>
+
+<!-- ───────────────────────── 8–9 ───────────────────────── -->
+<section class="section">
+  <h2><span class="n">08</span>Kleene* vs Sift</h2>
+  <table>
+    <thead><tr><th></th><th>Kleene*</th><th>Sift</th></tr></thead>
+    <tbody>
+      <tr><td>Purpose</td><td><b>Teaching</b>: show each construction step by step</td><td><b>Using</b>: solve a real problem with the theory</td></tr>
+      <tr><td>Input</td><td>One regular expression</td><td>A pattern <b>and</b> thousands of log lines</td></tr>
+      <tr><td>DFA</td><td>Built eagerly and completely, to show it</td><td>Built <b>lazily</b>, to scale</td></tr>
+      <tr><td>Alphabet</td><td>Symbols in the expression</td><td>All of Unicode, compressed into classes</td></tr>
+      <tr><td>Extra theory</td><td>Equivalence checking, step simulator</td><td>Closure under union with tags, anchors as symbols, ReDoS</td></tr>
+      <tr><td>Syntax</td><td>Textbook (<code>+</code> = union)</td><td>Programmer / grep (<code>|</code>, <code>[0-9]</code>, <code>\d</code>, <code>{m,n}</code>)</td></tr>
+    </tbody>
+  </table>
+
+  <h2 style="margin-top:16px"><span class="n">09</span>Viva questions</h2>
+  <dl class="qa">
+    <dt>What is the real-life use?</dt>
+    <dd>Engineers search server logs with regular expressions during outages and attacks. Sift does that job: search, alert and redact.</dd>
+    <dt>Why automata instead of the built-in regex?</dt>
+    <dd>Backtracking regex can take exponential time (ReDoS), which caused the Stack Overflow 2016 outage. A DFA reads each character once, so it is linear.</dd>
+    <dt>Why is the DFA lazy?</dt>
+    <dd>A full DFA can have 2<sup>n</sup> states. We build only the states the text actually reaches, as RE2 does, and cap the cache.</dd>
+    <dt>What are character classes?</dt>
+    <dd>Characters the pattern cannot tell apart share one DFA column: 65,536 symbols become about 17.</dd>
+    <dt>How are ^ and $ handled?</dt>
+    <dd>They are two extra symbols added at the start and end of each line, so they are ordinary transitions.</dd>
+    <dt>How do the alerts check every rule in one pass?</dt>
+    <dd>Regular languages are closed under union, so all rules form one DFA; accepting states carry tags naming their rules.</dd>
+    <dt>What can't Sift match, and why?</dt>
+    <dd>Backreferences like <code>(a+)\1</code> describe non-regular languages, so no finite automaton can match them. Sift rejects them with an explanation.</dd>
+    <dt>How do you know it is correct?</dt>
+    <dd>24,000 random checks against JavaScript's RegExp as an independent judge, plus brute-force checks of the highlights and checks on the real sample logs.</dd>
+    <dt>Why TypeScript?</dt>
+    <dd>The syntax tree is a discriminated union, so a missed case is a compile error; typed ids for states, classes and characters stop us mixing up numbers.</dd>
+    <dt>Why no backend?</dt>
+    <dd>Logs are sensitive, so they never leave the browser; the engine is fast enough client-side, and the site can be hosted for free.</dd>
+  </dl>
+</section>
+
+</body>
+</html>
